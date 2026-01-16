@@ -1,0 +1,230 @@
+#include <Servo.h>
+
+Servo tailgate;
+
+// ===== MOTOR PINS =====
+#define ENA 5
+#define ENB 6
+#define IN1 22
+#define IN2 23
+#define IN3 24
+#define IN4 25
+
+// ===== TAILGATE =====
+#define SERVO_PIN 9
+#define BTN 10
+
+// ===== LIGHTS =====
+#define IND_LEFT 31
+#define IND_RIGHT 32
+#define BUZZER 33
+#define HEAD_L_L 34
+#define HEAD_L_R 35
+#define TAIL_LIGHT 3   // PWM-safe pin for tail light
+
+// ===== MOTOR VARIABLES =====
+int speedVal = 255;
+int turnSpeed = 150;
+
+// ===== STATE VARIABLES =====
+char cmd = '0';
+char lastMovementCmd = '0';
+bool gateOpen = false;
+bool lastBtn = HIGH;
+
+bool headlightsOn = false;
+bool leftIndicatorOn = false;
+bool rightIndicatorOn = false;
+bool blinkState = false;
+unsigned long lastBlink = 0;
+
+bool moving = false;
+
+// ------- TAIL LIGHT DIMMING -------
+const int tailDimValue = 50;       // visible dim level
+const int tailBrightValue = 255;   // full bright
+const unsigned long tailBrightDuration = 1500; // 1.5 sec full bright
+
+bool tailFullBright = false;
+unsigned long tailBrightStart = 0;
+int currentTailValue = 0; // current PWM value
+int tailTarget = 0;       // fade target
+
+void triggerTailFullBright() {
+    tailFullBright = true;
+    tailBrightStart = millis();
+}
+
+// ================= SETUP =================
+void setup() {
+    Serial1.begin(9600);
+
+    // Motor pins
+    pinMode(ENA, OUTPUT);
+    pinMode(ENB, OUTPUT);
+    pinMode(IN1, OUTPUT);
+    pinMode(IN2, OUTPUT);
+    pinMode(IN3, OUTPUT);
+    pinMode(IN4, OUTPUT);
+
+    // Lights
+    pinMode(TAIL_LIGHT, OUTPUT);
+    pinMode(IND_LEFT, OUTPUT);
+    pinMode(IND_RIGHT, OUTPUT);
+    pinMode(BUZZER, OUTPUT);
+    pinMode(HEAD_L_L, OUTPUT);
+    pinMode(HEAD_L_R, OUTPUT);
+
+    // Tailgate button
+    pinMode(BTN, INPUT_PULLUP);
+    tailgate.attach(SERVO_PIN);
+    tailgate.write(0);
+
+    stopCar();
+}
+
+// ================= MAIN LOOP =================
+void loop() {
+    moving = false;
+
+    handleBluetooth();
+    handleTailgateButton();
+    updateHeadlights();
+    updateIndicators();
+    updateTailLight();
+}
+
+// ================= HANDLE BLUETOOTH =================
+void handleBluetooth() {
+    if (Serial1.available()) {
+        cmd = Serial1.read();
+
+        switch(cmd) {
+            case 'F': forward(); moving = true; lastMovementCmd = 'F'; break;
+            case 'B': backward(); moving = true; lastMovementCmd = 'B'; break;
+            case 'L': turnLeft(); moving = true; lastMovementCmd = 'L'; break;
+            case 'R': turnRight(); moving = true; lastMovementCmd = 'R'; break;
+
+            case '0':
+                stopCar();
+                if (lastMovementCmd != '0') triggerTailFullBright();
+                lastMovementCmd = '0';
+                moving = false;
+                break;
+
+            case 'T': leftIndicatorOn = !leftIndicatorOn; break;
+            case 'S': rightIndicatorOn = !rightIndicatorOn; break;
+            case 'X': 
+                headlightsOn = !headlightsOn;
+                tailTarget = headlightsOn ? tailDimValue : 0; // set fade target
+                break;
+            case 'C': toggleGate(); break;
+        }
+    }
+}
+
+// ================= TAILGATE BUTTON =================
+void handleTailgateButton() {
+    bool btnState = digitalRead(BTN);
+    if (btnState == LOW && lastBtn == HIGH) {
+        toggleGate();
+        delay(250);
+    }
+    lastBtn = btnState;
+}
+
+// ================= HEADLIGHTS =================
+void updateHeadlights() {
+    digitalWrite(HEAD_L_L, headlightsOn);
+    digitalWrite(HEAD_L_R, headlightsOn);
+}
+
+// ================= INDICATORS =================
+void updateIndicators() {
+    unsigned long currentMillis = millis();
+    if (leftIndicatorOn || rightIndicatorOn) {
+        if (currentMillis - lastBlink >= 500) {
+            blinkState = !blinkState;
+            lastBlink = currentMillis;
+            digitalWrite(IND_LEFT, leftIndicatorOn ? blinkState : LOW);
+            digitalWrite(IND_RIGHT, rightIndicatorOn ? blinkState : LOW);
+        }
+    } else {
+        digitalWrite(IND_LEFT, LOW);
+        digitalWrite(IND_RIGHT, LOW);
+        blinkState = false;
+    }
+}
+
+// ================= TAIL LIGHT UPDATE =================
+void updateTailLight() {
+    unsigned long now = millis();
+
+    // Full bright after stop
+    if (tailFullBright) {
+        currentTailValue = tailBrightValue;
+        analogWrite(TAIL_LIGHT, currentTailValue);
+        if (now - tailBrightStart >= tailBrightDuration) {
+            tailFullBright = false;
+            tailTarget = headlightsOn ? tailDimValue : 0; // resume fading
+        }
+        return;
+    }
+
+    // Smooth fade towards target
+    if (currentTailValue < tailTarget) currentTailValue += 10;
+    else if (currentTailValue > tailTarget) currentTailValue -= 10;
+
+    currentTailValue = constrain(currentTailValue, 0, 255);
+    analogWrite(TAIL_LIGHT, currentTailValue);
+}
+
+// ================= MOTOR FUNCTIONS =================
+void forward() {
+    digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);
+    digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW);
+    analogWrite(ENA, speedVal);
+    analogWrite(ENB, speedVal);
+}
+
+void backward() {
+    digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH);
+    digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH);
+    analogWrite(ENA, speedVal);
+    analogWrite(ENB, speedVal);
+}
+
+void turnLeft() {
+    digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH);
+    digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW);
+    analogWrite(ENA, turnSpeed);
+    analogWrite(ENB, turnSpeed);
+}
+
+void turnRight() {
+    digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);
+    digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH);
+    analogWrite(ENA, turnSpeed);
+    analogWrite(ENB, turnSpeed);
+}
+
+void stopCar() {
+    analogWrite(ENA, 0);
+    analogWrite(ENB, 0);
+}
+
+// ================= TAILGATE FUNCTIONS =================
+void toggleGate() {
+    if (!gateOpen) smoothMove(0, 90);
+    else smoothMove(90, 0);
+    gateOpen = !gateOpen;
+}
+
+void smoothMove(int startPos, int endPos) {
+    int step = (startPos < endPos) ? 1 : -1;
+    for (int pos = startPos; pos != endPos; pos += step) {
+        tailgate.write(pos);
+        delay(15);
+    }
+    tailgate.write(endPos);
+}
