@@ -1,0 +1,62 @@
+
+
+# Arduino Mega Car Project Wiring
+
+#### 🧠 Arduino Mega → L298N Motor Driver
+
+| Arduino Mega Pin | L298N Pin |
+| ---------------- | --------- |
+| 5                | ENA       |
+| 22               | IN1       |
+| 23               | IN2       |
+| 24               | IN3       |
+| 25               | IN4       |
+| 6                | ENB       |
+| GND              | GND       |
+
+**Motors:**
+
+* Motor A → OUT1 & OUT2
+* Motor B → OUT3 & OUT4
+
+**Power:**
+
+* Battery + → L298N +12V
+* Battery − → Common GND
+
+---
+
+#### 📡 Arduino Mega → HC-05 Bluetooth
+
+| HC-05 Pin | Arduino Mega Pin |
+| --------- | ---------------- |
+| VCC       | 5V               |
+| GND       | GND              |
+| TXD       | RX1 (19)         |
+| RXD       | TX1 (18)         |
+
+---
+
+#### ⚙️ Servos (Two Servos, Same Signal Pin)
+
+| Servo          | Arduino Mega Pin | Power           | Ground     |
+| -------------- | ---------------- | --------------- | ---------- |
+| Servo 1 Signal | 9                | External 5–6V + | Common GND |
+| Servo 2 Signal | 9                | External 5–6V + | Common GND |
+
+> 🔗 **Important:** Signal wires of both servos are connected together → Pin 9
+
+---
+
+#### 💡 Lights & Buzzer
+
+| Component        | Arduino Mega Pin |
+| ---------------- | ---------------- |
+| Tail Light (PWM) | 3                |
+| Left Indicator   | 31               |
+| Right Indicator  | 32               |
+| Buzzer           | 33               |
+| Headlight Left   | 34               |
+| Headlight Right  | 35               |
+
+
